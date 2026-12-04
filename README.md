@@ -1,6 +1,6 @@
 # regscratch
 
-Linear, ridge and lasso regression implemented **from scratch with NumPy only**
+Linear, ridge, lasso and elastic net regression implemented **from scratch with NumPy only**
 (no scikit-learn in the library itself). scikit-learn is used only in the test
 suite, to verify that the from-scratch models produce the same coefficients.
 
@@ -8,7 +8,7 @@ suite, to verify that the from-scratch models produce the same coefficients.
 
 | Module | Contents |
 |---|---|
-| `models.py` | `LinearRegression` (normal equation + gradient descent), `Ridge` (closed form), `Lasso` (coordinate descent with soft-thresholding) |
+| `models.py` | `LinearRegression` (normal equation + gradient descent), `Ridge` (closed form), `Lasso` and `ElasticNet` (coordinate descent with soft-thresholding) |
 | `features.py` | `StandardScaler`, `polynomial_features`, `gaussian_basis` |
 | `metrics.py` | MSE, RMSE, MAE, R² |
 | `model_selection.py` | `train_test_split`, k-fold CV, `cross_val_score` |
@@ -31,6 +31,18 @@ F = StandardScaler().fit_transform(polynomial_features(x, 12))
 print(cross_val_score(Ridge(alpha=0.5), F, y, k=5).mean())   # 5-fold CV RMSE
 ```
 
+Elastic Net combines L1 feature selection with L2 shrinkage. Fit it with the
+same `fit` and `predict` interface as the other regressors:
+
+```python
+from regscratch import ElasticNet
+
+model = ElasticNet(alpha=0.1, l1_ratio=0.5).fit(X_train, y_train)
+predictions = model.predict(X_test)
+```
+
+`l1_ratio=1` gives the Lasso penalty; `l1_ratio=0` gives the L2 penalty.
+
 ## Results
 
 ![Overfitting vs regularisation](docs/overfitting.png)
@@ -46,6 +58,16 @@ irrelevant ones to *exactly* zero (feature selection).
 - Ridge: minimise ‖y − Xw‖² + α‖w‖², giving w = (XᵀX + αI)⁻¹Xᵀy.
 - Lasso: minimise (1/2n)‖y − Xw‖² + α‖w‖₁. No closed form because |w| is not
   differentiable at 0, so each coordinate is updated with a soft-threshold.
+- Elastic Net minimises:
+
+  $$
+  \frac{1}{2n}\lVert y-Xw\rVert_2^2
+  + \alpha r\lVert w\rVert_1
+  + \frac{\alpha(1-r)}{2}\lVert w\rVert_2^2,
+  $$
+
+  where `r` is `l1_ratio`. It uses coordinate descent with soft-thresholding
+  for the L1 term and a modified denominator for the L2 term.
 - The intercept is handled by centring X and y, so it is never penalised.
 
 ## License

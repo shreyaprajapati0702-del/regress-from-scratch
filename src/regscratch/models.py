@@ -102,3 +102,53 @@ class Lasso(_LinearModel):
                 break
         self.n_iter_ = it + 1
         return self._finish(w)
+
+
+class ElasticNet(_LinearModel):
+    """Elastic Net via cyclic coordinate descent.
+
+    Minimises (1/2n) ||y - Xw||^2 + alpha*l1_ratio*||w||_1
+    + (alpha*(1-l1_ratio)/2) ||w||^2. The intercept is not penalised.
+    """
+
+    def __init__(self, alpha=1.0, l1_ratio=0.5, n_iter=1000, tol=1e-8):
+        try:
+            alpha, l1_ratio, tol = float(alpha), float(l1_ratio), float(tol)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("alpha, l1_ratio, and tol must be finite numbers") from exc
+        if not np.isfinite(alpha) or alpha < 0:
+            raise ValueError("alpha must be finite and non-negative")
+        if not np.isfinite(l1_ratio) or not 0 <= l1_ratio <= 1:
+            raise ValueError("l1_ratio must be finite and between 0 and 1")
+        if isinstance(n_iter, (bool, np.bool_)) or not isinstance(n_iter, (int, np.integer)) or n_iter < 1:
+            raise ValueError("n_iter must be a positive integer")
+        if not np.isfinite(tol) or tol < 0:
+            raise ValueError("tol must be finite and non-negative")
+        self.alpha, self.l1_ratio = alpha, l1_ratio
+        self.n_iter, self.tol = int(n_iter), tol
+
+    def fit(self, X, y):
+        Xc, yc = self._center(X, y)
+        n, d = Xc.shape
+        w = np.zeros(d)
+        col_sq = (Xc ** 2).sum(axis=0) / n
+        resid = yc.copy()
+        l1_penalty = self.alpha * self.l1_ratio
+        l2_penalty = self.alpha * (1.0 - self.l1_ratio)
+
+        for it in range(self.n_iter):
+            max_change = 0.0
+            for j in range(d):
+                if col_sq[j] == 0:
+                    continue
+                old = w[j]
+                rho = Xc[:, j] @ resid / n + col_sq[j] * old
+                w[j] = _soft_threshold(rho, l1_penalty) / (col_sq[j] + l2_penalty)
+                if w[j] != old:
+                    resid -= Xc[:, j] * (w[j] - old)
+                    max_change = max(max_change, abs(w[j] - old))
+            if max_change < self.tol:
+                break
+
+        self.n_iter_ = it + 1
+        return self._finish(w)

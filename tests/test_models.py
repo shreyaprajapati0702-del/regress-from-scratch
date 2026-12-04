@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 from regscratch import (LinearRegression, Ridge, Lasso, StandardScaler,
-                        cross_val_score)
+                        ElasticNet, cross_val_score)
 
 rng = np.random.default_rng(42)
 X = rng.normal(size=(200, 5))
@@ -31,6 +31,54 @@ def test_ridge_shrinks_weights():
 def test_lasso_produces_exact_zeros():
     m = Lasso(alpha=0.1).fit(X, y)
     assert m.coef_[2] == 0.0 and m.coef_[3] == 0.0
+
+
+def test_elastic_net_lasso_limit():
+    ours = ElasticNet(alpha=0.1, l1_ratio=1.0, n_iter=5000, tol=1e-12).fit(X, y)
+    lasso = Lasso(alpha=0.1, n_iter=5000, tol=1e-12).fit(X, y)
+    assert np.allclose(ours.coef_, lasso.coef_, atol=1e-12)
+    assert np.isclose(ours.intercept_, lasso.intercept_)
+
+
+def test_elastic_net_ridge_limit():
+    alpha = 0.4
+    ours = ElasticNet(alpha=alpha, l1_ratio=0.0, n_iter=5000, tol=1e-12).fit(X, y)
+    # Ridge uses ||y-Xw||^2 + alpha_ridge*||w||^2, so alpha_ridge=n*alpha here.
+    ridge = Ridge(alpha=len(y) * alpha).fit(X, y)
+    assert np.allclose(ours.coef_, ridge.coef_, atol=1e-8)
+    assert np.isclose(ours.intercept_, ridge.intercept_)
+
+
+def test_elastic_net_combines_shrinkage_and_sparsity():
+    model = ElasticNet(alpha=0.2, l1_ratio=0.8, n_iter=5000).fit(X, y)
+    assert np.linalg.norm(model.coef_) < np.linalg.norm(LinearRegression().fit(X, y).coef_)
+    assert model.coef_[2] == 0.0 and model.coef_[3] == 0.0
+    assert np.isclose(model.intercept_, y.mean() - X.mean(axis=0) @ model.coef_)
+
+
+def test_elastic_net_handles_zero_variance_features():
+    X_constant = np.column_stack([X, np.full(len(X), 7.0)])
+    model = ElasticNet(alpha=0.1, l1_ratio=0.5).fit(X_constant, y)
+    assert model.coef_[-1] == 0.0
+    assert np.isclose(model.intercept_, y.mean() - X_constant.mean(axis=0) @ model.coef_)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"alpha": -1}, {"alpha": np.inf}, {"alpha": np.nan},
+    {"l1_ratio": -0.1}, {"l1_ratio": 1.1}, {"l1_ratio": np.nan},
+    {"n_iter": 0}, {"n_iter": 1.5}, {"n_iter": True},
+    {"tol": -1}, {"tol": np.inf},
+])
+def test_elastic_net_rejects_invalid_parameters(kwargs):
+    with pytest.raises(ValueError):
+        ElasticNet(**kwargs)
+
+
+def test_elastic_net_converges_and_records_iterations():
+    model = ElasticNet(alpha=0.1, l1_ratio=0.5, n_iter=5000, tol=1e-10).fit(X, y)
+    assert 1 <= model.n_iter_ < model.n_iter
+    assert np.all(np.isfinite(model.coef_))
+    assert np.all(np.isfinite(model.predict(X)))
 
 
 def test_cross_val_returns_k_scores():
