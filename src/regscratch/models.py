@@ -33,10 +33,15 @@ class LinearRegression(_LinearModel):
     method="normal": solves min ||y - Xw||^2 via least squares (stable
                      alternative to inverting X^T X).
     method="gd":     batch gradient descent; loss_history_ shows convergence.
+    method="newton": one Hessian-based Newton update; the quadratic objective
+                     reaches its least-squares solution in one step.
+    method="sgd":    stochastic gradient descent; n_iter counts epochs and
+                     loss_history_ stores the full-data loss after each epoch.
     """
 
-    def __init__(self, method="normal", lr=0.01, n_iter=1000):
+    def __init__(self, method="normal", lr=0.01, n_iter=1000, random_state=0):
         self.method, self.lr, self.n_iter = method, lr, n_iter
+        self.random_state = random_state
 
     def fit(self, X, y):
         Xc, yc = self._center(X, y)
@@ -50,8 +55,42 @@ class LinearRegression(_LinearModel):
                 resid = Xc @ w - yc
                 self.loss_history_.append(float(resid @ resid / n))
                 w -= self.lr * (2.0 / n) * (Xc.T @ resid)
+        elif self.method == "newton":
+            n = len(yc)
+            w = np.zeros(Xc.shape[1])
+            self.loss_history_ = [float(np.mean(yc ** 2))]
+            gradient = (2.0 / n) * (Xc.T @ (Xc @ w - yc))
+            hessian = (2.0 / n) * (Xc.T @ Xc)
+            # Least squares on the Hessian also handles rank-deficient features.
+            step, *_ = np.linalg.lstsq(hessian, gradient, rcond=None)
+            w -= step
+            self.loss_history_.append(float(np.mean((Xc @ w - yc) ** 2)))
+            self.n_iter_ = 1
+        elif self.method == "sgd":
+            try:
+                lr = float(self.lr)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("lr must be a finite positive number for SGD") from exc
+            if not np.isfinite(lr) or lr <= 0:
+                raise ValueError("lr must be a finite positive number for SGD")
+            if (isinstance(self.n_iter, (bool, np.bool_))
+                    or not isinstance(self.n_iter, (int, np.integer))
+                    or self.n_iter < 1):
+                raise ValueError("n_iter must be a positive integer for SGD")
+
+            n = len(yc)
+            w = np.zeros(Xc.shape[1])
+            rng = np.random.default_rng(self.random_state)
+            self.loss_history_ = []
+            for epoch in range(self.n_iter):
+                for i in rng.permutation(n):
+                    error = Xc[i] @ w - yc[i]
+                    w -= lr * 2.0 * Xc[i] * error
+                resid = Xc @ w - yc
+                self.loss_history_.append(float(resid @ resid / n))
+            self.n_iter_ = epoch + 1
         else:
-            raise ValueError("method must be 'normal' or 'gd'")
+            raise ValueError("method must be 'normal', 'gd', 'newton', or 'sgd'")
         return self._finish(w)
 
 

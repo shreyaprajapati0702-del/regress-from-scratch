@@ -39,6 +39,54 @@ def test_gd_converges_faster_with_scaled_features():
     assert scaled.loss_history_[-1] < unscaled.loss_history_[-1]
 
 
+def test_newton_matches_closed_form_in_one_update():
+    normal = LinearRegression(method="normal").fit(X, y)
+    newton = LinearRegression(method="newton").fit(X, y)
+
+    assert np.allclose(newton.coef_, normal.coef_, atol=1e-10)
+    assert np.isclose(newton.intercept_, normal.intercept_, atol=1e-10)
+    assert newton.n_iter_ == 1
+    assert len(newton.loss_history_) == 2
+    assert newton.loss_history_[1] < newton.loss_history_[0]
+
+
+def test_newton_handles_rank_deficient_and_constant_features():
+    X_singular = np.column_stack([X[:, 0], X[:, 0], np.full(len(X), 5.0)])
+    normal = LinearRegression(method="normal").fit(X_singular, y)
+    newton = LinearRegression(method="newton").fit(X_singular, y)
+
+    assert np.all(np.isfinite(newton.coef_))
+    assert np.allclose(newton.predict(X_singular), normal.predict(X_singular), atol=1e-8)
+
+
+def test_sgd_converges_reproducibly_on_scaled_features():
+    rng = np.random.default_rng(31)
+    X_mixed = rng.normal(size=(180, 4)) * np.array([0.3, 1.0, 2.0, 4.0])
+    y_mixed = X_mixed @ np.array([2.0, -1.0, 0.4, 0.7]) + 5.0
+    y_mixed += rng.normal(scale=0.08, size=len(y_mixed))
+    X_scaled = StandardScaler().fit_transform(X_mixed)
+    normal = LinearRegression().fit(X_scaled, y_mixed)
+
+    first = LinearRegression("sgd", lr=0.005, n_iter=300,
+                              random_state=8).fit(X_scaled, y_mixed)
+    second = LinearRegression("sgd", lr=0.005, n_iter=300,
+                               random_state=8).fit(X_scaled, y_mixed)
+
+    assert np.allclose(first.coef_, second.coef_)
+    assert np.allclose(first.coef_, normal.coef_, atol=0.01)
+    assert np.isclose(first.intercept_, normal.intercept_, atol=1e-10)
+    assert first.loss_history_[-1] < first.loss_history_[0]
+    assert first.n_iter_ == len(first.loss_history_) == 300
+
+
+@pytest.mark.parametrize("lr,n_iter", [
+    (0.0, 10), (-0.1, 10), (np.inf, 10), (0.01, 0), (0.01, 1.5),
+])
+def test_sgd_rejects_invalid_learning_rate_or_epoch_count(lr, n_iter):
+    with pytest.raises(ValueError):
+        LinearRegression("sgd", lr=lr, n_iter=n_iter).fit(X, y)
+
+
 def test_ridge_shrinks_weights():
     small = np.linalg.norm(Ridge(alpha=0.0).fit(X, y).coef_)
     big = np.linalg.norm(Ridge(alpha=1000.0).fit(X, y).coef_)
