@@ -20,7 +20,12 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\act
 pip install -e ".[dev]"
 pytest
 python examples/demo.py      # regenerates the figures in docs/
+python examples/convergence.py  # compares closed-form and gradient-descent OLS
 ```
+
+The convergence experiment prints the solver comparison and saves plots of
+loss versus iteration for several learning rates and for scaled versus
+unscaled features in `docs/`.
 
 ## Quick example
 

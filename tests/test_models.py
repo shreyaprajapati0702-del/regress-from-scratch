@@ -19,7 +19,24 @@ def test_gd_matches_normal_equation():
     a = LinearRegression("normal").fit(X, y)
     b = LinearRegression("gd", lr=0.05, n_iter=2000).fit(X, y)
     assert np.allclose(a.coef_, b.coef_, atol=1e-3)
+    assert b.loss_history_[0] == pytest.approx(np.mean((y - y.mean()) ** 2))
     assert b.loss_history_[-1] < b.loss_history_[0]
+
+
+def test_gd_converges_faster_with_scaled_features():
+    rng = np.random.default_rng(7)
+    X_mixed = rng.normal(size=(120, 3)) * np.array([0.1, 1.0, 10.0])
+    y_mixed = X_mixed @ np.array([5.0, -2.0, 0.3]) + 3.0
+    y_mixed += rng.normal(scale=0.2, size=120)
+    X_scaled = StandardScaler().fit_transform(X_mixed)
+
+    closed = LinearRegression().fit(X_scaled, y_mixed)
+    scaled = LinearRegression("gd", lr=0.1, n_iter=300).fit(X_scaled, y_mixed)
+    unscaled = LinearRegression("gd", lr=0.0004, n_iter=300).fit(X_mixed, y_mixed)
+
+    assert np.allclose(scaled.coef_, closed.coef_, atol=1e-6)
+    assert np.isclose(scaled.intercept_, closed.intercept_, atol=1e-6)
+    assert scaled.loss_history_[-1] < unscaled.loss_history_[-1]
 
 
 def test_ridge_shrinks_weights():
