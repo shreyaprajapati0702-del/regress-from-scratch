@@ -21,11 +21,38 @@ pip install -e ".[dev]"
 pytest
 python examples/demo.py      # regenerates the figures in docs/
 python examples/convergence.py  # compares closed-form and gradient-descent OLS
+python examples/spotify_popularity.py  # compares popularity regressors
 ```
 
 The convergence experiment prints the solver comparison and saves plots of
 loss versus iteration for several learning rates and for scaled versus
 unscaled features in `docs/`.
+
+## Spotify popularity experiment
+
+Download the CSV files from Kaggle's [predict Spotify track popularity
+competition](https://www.kaggle.com/competitions/predict-spotify-track-popularity/data)
+and place them in `data/spotify/` as `train.csv`, `test.csv`, and
+`sample_submission.csv`. Install the development dependencies with
+`pip install -e ".[dev]"`, then run:
+
+```bash
+python examples/spotify_popularity.py
+```
+
+The example uses only `train.csv`: it creates a `track_id`-grouped validation
+split, fits preprocessing on training rows, and compares the from-scratch
+regressors with scikit-learn equivalents. It prints validation RMSE, MAE, and
+R² and writes `docs/spotify_actual_vs_predicted.png` and
+`docs/spotify_model_comparison.png`. `test.csv` and the placeholder values in
+`sample_submission.csv` are not used. The raw `data/` directory and
+`.DS_Store` files are ignored by Git.
+
+The from-scratch and scikit-learn models use equivalent objectives and the
+same regularisation settings. The coordinate-descent `tol` values do not have
+identical stopping rules: our Lasso and ElasticNet stop based on coefficient
+changes, while scikit-learn uses a duality-gap criterion. They can therefore
+stop at different iterations and produce small numerical differences.
 
 ## Quick example
 
