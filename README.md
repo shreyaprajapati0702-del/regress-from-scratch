@@ -1,0 +1,52 @@
+# regscratch
+
+Linear, ridge and lasso regression implemented **from scratch with NumPy only**
+(no scikit-learn in the library itself). scikit-learn is used only in the test
+suite, to verify that the from-scratch models produce the same coefficients.
+
+## What's inside
+
+| Module | Contents |
+|---|---|
+| `models.py` | `LinearRegression` (normal equation + gradient descent), `Ridge` (closed form), `Lasso` (coordinate descent with soft-thresholding) |
+| `features.py` | `StandardScaler`, `polynomial_features`, `gaussian_basis` |
+| `metrics.py` | MSE, RMSE, MAE, R² |
+| `model_selection.py` | `train_test_split`, k-fold CV, `cross_val_score` |
+
+## Install and test
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+pytest
+python examples/demo.py      # regenerates the figures in docs/
+```
+
+## Quick example
+
+```python
+from regscratch import Ridge, StandardScaler, polynomial_features, cross_val_score
+
+F = StandardScaler().fit_transform(polynomial_features(x, 12))
+print(cross_val_score(Ridge(alpha=0.5), F, y, k=5).mean())   # 5-fold CV RMSE
+```
+
+## Results
+
+![Overfitting vs regularisation](docs/overfitting.png)
+![Gaussian basis functions](docs/basis_functions.png)
+![Ridge vs Lasso coefficient paths](docs/coef_paths.png)
+
+Ridge shrinks all coefficients smoothly toward zero; Lasso drives
+irrelevant ones to *exactly* zero (feature selection).
+
+## The maths
+
+- OLS: minimise ‖y − Xw‖². Solved via least squares (avoids explicitly inverting XᵀX).
+- Ridge: minimise ‖y − Xw‖² + α‖w‖², giving w = (XᵀX + αI)⁻¹Xᵀy.
+- Lasso: minimise (1/2n)‖y − Xw‖² + α‖w‖₁. No closed form because |w| is not
+  differentiable at 0, so each coordinate is updated with a soft-threshold.
+- The intercept is handled by centring X and y, so it is never penalised.
+
+## License
+MIT
